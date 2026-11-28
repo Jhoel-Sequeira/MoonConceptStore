@@ -60,6 +60,7 @@ export default function LiquidacionesPage() {
   const [reference, setReference] = useState('');
   const [filter, setFilter] = useState('Todos');
   const [selectedBrandIds, setSelectedBrandIds] = useState(null);
+  const [brandSearch, setBrandSearch] = useState('');
   const [previewBrandId, setPreviewBrandId] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -171,6 +172,13 @@ export default function LiquidacionesPage() {
 
   const allBrandIds = brands.map((brand) => brand.id);
   const effectiveBrandIds = selectedBrandIds ?? allBrandIds;
+  const visibleBrands = useMemo(() => {
+    const term = brandSearch.trim().toLowerCase();
+    return term ? brands.filter((brand) => brand.nombre_marca?.toLowerCase().includes(term)) : brands;
+  }, [brands, brandSearch]);
+  const setSelection = (ids) => setSelectedBrandIds(ids.length === allBrandIds.length ? null : ids);
+  const addVisibleBrands = () => setSelection([...new Set([...effectiveBrandIds, ...visibleBrands.map((brand) => brand.id)])]);
+  const onlyVisibleBrands = () => visibleBrands.length && setSelection(visibleBrands.map((brand) => brand.id));
   const toggleBrandSelection = (brandId) => setSelectedBrandIds((current) => {
     const selectedIds = current ?? allBrandIds;
     const next = selectedIds.includes(brandId)
@@ -249,15 +257,24 @@ export default function LiquidacionesPage() {
             <label className="text-sm font-medium">Hasta<input required type="date" min={reportStart} value={reportEnd} onChange={(event) => setReportEnd(event.target.value)} className="mt-1 w-full rounded-lg border border-outline-variant px-3 py-2" /></label>
             <details className="relative text-sm">
               <summary className="cursor-pointer rounded-lg border border-outline-variant px-3 py-2">Marcas: {selectedBrandIds === null ? 'Todas' : `${selectedBrandIds.length} seleccionadas`}</summary>
-              <div className="absolute left-0 z-40 mt-1 max-h-72 w-72 overflow-y-auto rounded-xl border border-outline-variant bg-white p-3 shadow-xl">
-                <button type="button" onClick={() => setSelectedBrandIds(null)} className="mb-2 text-sm font-semibold text-primary">Seleccionar todas</button>
-                {brands.map((brand) => <label key={brand.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-surface-container-low"><input type="checkbox" checked={effectiveBrandIds.includes(brand.id)} onChange={() => toggleBrandSelection(brand.id)} />{brand.nombre_marca}</label>)}
+              <div className="absolute left-0 z-40 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-outline-variant bg-white p-3 shadow-xl">
+                <input type="search" value={brandSearch} onChange={(event) => setBrandSearch(event.target.value)} placeholder="Buscar marca…" className="mb-2 w-full rounded-lg border border-outline-variant px-3 py-2" />
+                <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-primary">
+                  <button type="button" onClick={() => setSelectedBrandIds(null)}>Todas</button>
+                  <button type="button" onClick={addVisibleBrands} disabled={!visibleBrands.length}>Agregar {brandSearch.trim() ? 'resultados' : 'todas'}</button>
+                  {brandSearch.trim() && <button type="button" onClick={onlyVisibleBrands} disabled={!visibleBrands.length}>Solo resultados</button>}
+                </div>
+                <div className="max-h-60 overflow-y-auto">
+                  {visibleBrands.map((brand) => <label key={brand.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-surface-container-low"><input type="checkbox" checked={effectiveBrandIds.includes(brand.id)} onChange={() => toggleBrandSelection(brand.id)} />{brand.nombre_marca}</label>)}
+                  {!visibleBrands.length && <p className="px-2 py-1.5 text-on-surface-variant">Sin resultados.</p>}
+                </div>
+                <p className="mt-2 border-t border-surface-container-low pt-2 text-xs text-on-surface-variant">{effectiveBrandIds.length} de {allBrandIds.length} marcas seleccionadas</p>
               </div>
             </details>
             <label className="text-sm font-medium">Estado<select value={filter} onChange={(event) => setFilter(event.target.value)} className="mt-1 w-full rounded-lg border border-outline-variant px-3 py-2"><option>Todos</option><option>Pendiente</option><option>Pagado</option></select></label>
-            <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-2"><button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg bg-surface-container-low px-4 py-2 font-semibold text-on-surface disabled:opacity-50">Exportar CSV</button><button type="button" onClick={generate} disabled={!isPastPeriod || saving || !effectiveBrandIds.length} title={!isPastPeriod ? 'Las liquidaciones se generan cuando termina el mes.' : ''} className="rounded-lg bg-primary px-4 py-2 font-semibold text-on-primary disabled:opacity-50">{saving ? 'Procesando…' : 'Generar y exportar'}</button></div>
+            <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-2"><button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg bg-surface-container-low px-4 py-2 font-semibold text-on-surface disabled:opacity-50">Exportar CSV</button><button type="button" onClick={generate} disabled={!isPastPeriod || saving || !effectiveBrandIds.length} title={!isPastPeriod ? 'Las liquidaciones se generan cuando termina el mes.' : ''} className="rounded-lg bg-primary px-4 py-2 font-semibold text-on-primary disabled:opacity-50">{saving ? 'Procesando…' : `Generar y exportar (${effectiveBrandIds.length})`}</button></div>
           </div>
-          <p className="mt-3 text-xs text-on-surface-variant">El reporte usa el rango y las marcas elegidas. Las liquidaciones mensuales corresponden al mes de la fecha Hasta.</p>
+          <p className="mt-3 text-xs text-on-surface-variant">El reporte usa el rango y las marcas elegidas. Las liquidaciones mensuales corresponden al mes de la fecha Hasta.{!isPastPeriod && <strong className="text-primary"> Podrás generar las liquidaciones de {period} cuando el mes termine.</strong>}</p>
         </div>}
       </div>
 
