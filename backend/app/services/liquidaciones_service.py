@@ -111,7 +111,7 @@ class LiquidacionesService:
             FROM cargos_marca c
             JOIN marcas m ON m.id=c.marca_id
             WHERE c.creado_en < :end
-            GROUP BY c.marca_id
+            GROUP BY c.marca_id, m.nombre_marca
         """), {"start": start, "end": end, "first": first, "last": last}).mappings().all()
         charges_by_brand = {row["marca_id"]: row for row in charge_rows}
 
