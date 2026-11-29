@@ -492,3 +492,36 @@ class POSService:
         except Exception:
             db.rollback()
             raise
+
+
+class VentaEsperaService:
+    """Ventas del POS dejadas en espera; compartidas entre cajeros y eliminadas al retomarse o descartarse."""
+
+    @staticmethod
+    def list(db: Session) -> list[dict]:
+        rows = db.execute(text("""
+            SELECT e.id, e.cliente_nombre, e.total_items, e.payload, e.creado_en, u.usuario AS usuario
+            FROM ventas_espera e LEFT JOIN usuarios u ON u.id = e.usuario_id
+            ORDER BY e.creado_en
+        """)).mappings().all()
+        return [{**row, "creado_en": POSService._managua_iso(row["creado_en"])} for row in rows]
+
+    @staticmethod
+    def create(db: Session, user_id: int, cliente_nombre: str | None, payload: dict) -> dict:
+        total_items = sum(int(item.get("qty") or 0) for item in payload["cart"] if isinstance(item, dict))
+        row = db.execute(text("""
+            INSERT INTO ventas_espera (usuario_id, cliente_nombre, total_items, payload)
+            VALUES (:user_id, :cliente, :items, CAST(:payload AS jsonb))
+            RETURNING id, creado_en
+        """), {"user_id": user_id, "cliente": cliente_nombre, "items": total_items, "payload": json.dumps(payload)}).mappings().one()
+        db.commit()
+        return {"id": row["id"], "creado_en": POSService._managua_iso(row["creado_en"])}
+
+    @staticmethod
+    def claim(db: Session, held_id: int) -> dict:
+        # DELETE ... RETURNING: el primer cajero que retoma la venta se la lleva; el otro recibe 404.
+        row = db.execute(text("DELETE FROM ventas_espera WHERE id=:id RETURNING id, payload"), {"id": held_id}).mappings().first()
+        db.commit()
+        if not row:
+            raise HTTPException(status_code=404, detail="La venta en espera ya no existe.")
+        return {"id": row["id"], "payload": row["payload"]}

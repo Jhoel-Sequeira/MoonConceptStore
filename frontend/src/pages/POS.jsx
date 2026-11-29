@@ -67,35 +67,45 @@ export default function POSPage() {
   const [facturarAMarca, setFacturarAMarca] = useState(false);
   const [selectedBrandId, setSelectedBrandId] = useState('');
   const [deductFromSettlement, setDeductFromSettlement] = useState(false);
-  // ponytail: ventas en espera guardadas en este navegador (localStorage); no se comparten entre equipos ni usuarios. Upgrade: tabla de borradores en el backend.
-  const [heldSales, setHeldSales] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('moon-pos-held-sales')) || []; } catch { return []; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem('moon-pos-held-sales', JSON.stringify(heldSales)); } catch { /* sin almacenamiento */ }
-  }, [heldSales]);
+  // Ventas en espera: se guardan en la tabla ventas_espera (compartidas entre cajeros).
+  const [heldSales, setHeldSales] = useState([]);
+  const loadHeldSales = () => posService.listHeldSales().then(setHeldSales).catch(() => {});
+  useEffect(() => { loadHeldSales(); }, []);
   const snapshotSale = () => ({
-    id: Date.now(), savedAt: new Date().toISOString(), cart, selectedClient,
-    facturarAMarca, selectedBrandId, deductFromSettlement,
+    cliente_nombre: selectedClient?.nombre_cliente || null,
+    payload: { cart, selectedClient, facturarAMarca, selectedBrandId, deductFromSettlement },
   });
   const resetSaleState = () => {
     setCart([]); setSelectedClient(null); setFacturarAMarca(false); setSelectedBrandId('');
     setDeductFromSettlement(false); setCustomerQuery(''); setCustomerSearchOpen(false);
   };
-  const holdSale = () => {
+  const holdSale = async () => {
     if (!cart.length) return;
-    setHeldSales((current) => [...current, snapshotSale()]);
-    resetSaleState();
-    notify('Venta dejada en espera. Puedes seguir facturando.', 'success');
+    try {
+      await posService.holdSale(snapshotSale());
+      resetSaleState();
+      notify('Venta dejada en espera. Puedes seguir facturando.', 'success');
+      loadHeldSales();
+    } catch (err) {
+      notify('No se pudo dejar la venta en espera: ' + (err.response?.data?.detail || err.message), 'error');
+    }
   };
-  const resumeHeldSale = (held) => {
-    // Si hay una venta en curso, se deja en espera para no perderla.
-    setHeldSales((current) => [...current.filter((item) => item.id !== held.id), ...(cart.length ? [snapshotSale()] : [])]);
-    setCart(held.cart); setSelectedClient(held.selectedClient); setFacturarAMarca(held.facturarAMarca);
-    setSelectedBrandId(held.selectedBrandId); setDeductFromSettlement(held.deductFromSettlement);
+  const resumeHeldSale = async (held) => {
+    try {
+      const { payload } = await posService.claimHeldSale(held.id);
+      // Si hay una venta en curso, se deja en espera para no perderla.
+      if (cart.length) await posService.holdSale(snapshotSale());
+      setCart(payload.cart); setSelectedClient(payload.selectedClient); setFacturarAMarca(payload.facturarAMarca);
+      setSelectedBrandId(payload.selectedBrandId); setDeductFromSettlement(payload.deductFromSettlement);
+    } catch (err) {
+      notify(err.response?.data?.detail || 'No se pudo retomar la venta en espera.', 'warning');
+    }
+    loadHeldSales();
   };
-  const discardHeldSale = (id) => {
-    if (window.confirm('¿Descartar esta venta en espera?')) setHeldSales((current) => current.filter((item) => item.id !== id));
+  const discardHeldSale = async (id) => {
+    if (!window.confirm('¿Descartar esta venta en espera?')) return;
+    try { await posService.claimHeldSale(id); } catch { /* ya no existe */ }
+    loadHeldSales();
   };
 
   // 1. Cargar productos desde la base de datos (Backend Python)
@@ -758,8 +768,8 @@ export default function POSPage() {
                     {heldSales.map((held) => (
                       <li key={held.id} className="flex items-center gap-2 rounded-lg bg-white border border-surface-container-high px-2 py-1.5">
                         <button type="button" onClick={() => resumeHeldSale(held)} className="flex-1 min-w-0 text-left text-xs">
-                          <span className="block font-semibold truncate">{held.selectedClient?.nombre_cliente || 'Sin cliente'}</span>
-                          <span className="text-on-surface-variant">{held.cart.reduce((n, item) => n + item.qty, 0)} artículos · {new Date(held.savedAt).toLocaleTimeString('es-NI', { hour: '2-digit', minute: '2-digit' })}</span>
+                          <span className="block font-semibold truncate">{held.cliente_nombre || 'Sin cliente'}</span>
+                          <span className="text-on-surface-variant">{held.total_items} artículos · {new Date(held.creado_en).toLocaleTimeString('es-NI', { hour: '2-digit', minute: '2-digit' })}{held.usuario ? ` · ${held.usuario}` : ''}</span>
                         </button>
                         <button type="button" onClick={() => resumeHeldSale(held)} className="rounded-lg bg-primary px-2 py-1 text-xs font-bold text-on-primary">Retomar</button>
                         <button type="button" onClick={() => discardHeldSale(held.id)} aria-label="Descartar venta en espera" className="px-1 text-on-surface-variant"><span className="material-symbols-outlined text-[18px]">delete</span></button>

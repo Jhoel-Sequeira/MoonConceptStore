@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class VentaItemCreate(BaseModel):
@@ -62,3 +62,16 @@ class DevolucionVentaCreate(BaseModel):
 
 class ReembolsoVentaConfirm(BaseModel):
     referencia: str = Field(min_length=3, max_length=120)
+
+
+class VentaEsperaCreate(BaseModel):
+    cliente_nombre: Optional[str] = Field(default=None, max_length=255)
+    payload: dict
+
+    @field_validator("payload")
+    @classmethod
+    def _validate_cart(cls, payload: dict) -> dict:
+        cart = payload.get("cart")
+        if not isinstance(cart, list) or not 0 < len(cart) <= 100:
+            raise ValueError("La venta en espera debe tener entre 1 y 100 productos")
+        return payload

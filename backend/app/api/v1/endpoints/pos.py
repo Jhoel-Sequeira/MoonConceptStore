@@ -11,9 +11,10 @@ from app.schemas.pos import (
     POSCommissionConfig,
     ReembolsoVentaConfirm,
     VentaCreate,
+    VentaEsperaCreate,
     VentaResponse,
 )
-from app.services.pos_service import POSService
+from app.services.pos_service import POSService, VentaEsperaService
 
 
 router = APIRouter()
@@ -108,3 +109,18 @@ def create_sale(
     except Exception as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"No se pudo emitir la factura: {exc}") from exc
+
+
+@router.get("/ventas-espera")
+def list_held_sales(db: Session = Depends(get_db)):
+    return VentaEsperaService.list(db)
+
+
+@router.post("/ventas-espera", status_code=status.HTTP_201_CREATED)
+def hold_sale(payload: VentaEsperaCreate, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    return VentaEsperaService.create(db, current_user.id, payload.cliente_nombre, payload.payload)
+
+
+@router.delete("/ventas-espera/{held_id}")
+def claim_held_sale(held_id: int, db: Session = Depends(get_db)):
+    return VentaEsperaService.claim(db, held_id)
