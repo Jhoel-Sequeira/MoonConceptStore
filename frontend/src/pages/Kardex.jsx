@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BrowserQRCodeReader } from '@zxing/browser';
 import brandConfig from '../brandConfig';
 import { inventarioService } from '../services/inventarioService';
 import { SplashScreen } from '../components/ui/FeedbackProvider';
@@ -31,6 +32,42 @@ export default function KardexPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [tipoFilter, setTipoFilter] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const videoRef = useRef(null);
+  const resolveCodeRef = useRef(null);
+
+  // Cámara: lee un QR y lo resuelve a un producto (mismo patrón que Bajas y retiros).
+  useEffect(() => {
+    if (!cameraOpen) return undefined;
+    let stopped = false;
+    let controls;
+    const startCamera = async () => {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setCameraError('La cámara requiere HTTPS y permiso para acceder al dispositivo.');
+        return;
+      }
+      try {
+        const reader = new BrowserQRCodeReader();
+        const activeControls = await reader.decodeFromVideoDevice(undefined, videoRef.current, (result) => {
+          if (result && !stopped) {
+            stopped = true;
+            setCameraOpen(false);
+            resolveCodeRef.current?.(result.getText());
+          }
+        });
+        if (stopped) activeControls.stop();
+        else controls = activeControls;
+      } catch (err) {
+        setCameraError(err.name === 'NotAllowedError'
+          ? 'No se concedió permiso para usar la cámara.'
+          : 'No se pudo iniciar la cámara. Verifica que el dispositivo tenga una cámara disponible.');
+      }
+    };
+    setCameraError('');
+    startCamera();
+    return () => { stopped = true; controls?.stop(); };
+  }, [cameraOpen]);
 
   // Búsqueda con debounce por SKU / nombre / QR (misma que el inventario).
   useEffect(() => {
@@ -67,6 +104,24 @@ export default function KardexPage() {
     }
   };
 
+  // Código escaneado (cámara o lector USB + Enter): coincidencia exacta por SKU/QR, o único resultado.
+  const resolveCode = async (value) => {
+    const code = String(value || '').trim();
+    if (!code) return;
+    setError('');
+    try {
+      const data = await inventarioService.getAll({ search: code });
+      const lower = code.toLocaleLowerCase();
+      const exact = data.find((p) => [p.sku, p.codigo_qr].some((c) => String(c || '').trim().toLocaleLowerCase() === lower));
+      const product = exact || (data.length === 1 ? data[0] : null);
+      if (product) await selectProduct(product);
+      else setError(`No se encontró un producto para el código “${code}”.`);
+    } catch {
+      setError('No se pudo buscar el producto escaneado.');
+    }
+  };
+  resolveCodeRef.current = resolveCode;
+
   const tiposPresentes = useMemo(
     () => [...new Set((kardex?.movimientos || []).map((m) => m.tipo))],
     [kardex],
@@ -89,10 +144,14 @@ export default function KardexPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); resolveCode(search); } }}
               placeholder="SKU, nombre o código QR del producto"
               className="w-full bg-transparent outline-none"
             />
             {searching && <span className="text-xs text-on-surface-variant">Buscando…</span>}
+            <button type="button" onClick={() => setCameraOpen(true)} title="Escanear código QR" aria-label="Escanear código QR" className="flex shrink-0 items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+              <span className="material-symbols-outlined text-lg">qr_code_scanner</span><span className="hidden sm:inline">Escanear</span>
+            </button>
           </label>
           {results.length > 0 && (
             <ul className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-surface-container-high bg-white shadow-lg">
@@ -174,6 +233,19 @@ export default function KardexPage() {
           </section>
         </>
       )}
+
+      {cameraOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setCameraOpen(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="kardex-qr-title" className="w-full max-w-md overflow-hidden rounded-2xl bg-surface-container-lowest shadow-2xl">
+          <header className="flex items-center justify-between border-b border-surface-container-low p-4">
+            <div><h2 id="kardex-qr-title" className="font-bold text-on-surface">Escanear producto</h2><p className="text-xs text-on-surface-variant">Enfoca el código QR del producto</p></div>
+            <button type="button" onClick={() => setCameraOpen(false)} aria-label="Cerrar escáner" className="rounded-lg p-2 hover:bg-surface-container-low"><span className="material-symbols-outlined">close</span></button>
+          </header>
+          <div className="space-y-3 p-4">
+            <video ref={videoRef} className="aspect-video w-full rounded-xl bg-black object-cover" muted playsInline />
+            {cameraError && <p role="alert" className="rounded-lg bg-error-container p-3 text-sm text-on-error-container">{cameraError}</p>}
+          </div>
+        </section>
+      </div>}
     </div>
   );
 }
