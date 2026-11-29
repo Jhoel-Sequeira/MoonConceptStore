@@ -33,7 +33,53 @@ class InventarioService:
                 stock -= cant
         return max(0, int(stock))
 
+    KARDEX_ENTRADAS = ("INGRESO", "ENTRADA", "AJUSTE_POSITIVO")
+
     @staticmethod
+    def get_kardex(db: Session, producto_id: int) -> Optional[dict]:
+        """Trazabilidad completa de un producto: movimientos con saldo corrido (más reciente primero)."""
+        from app.models.usuarios import Usuario
+        producto = db.query(Producto).options(joinedload(Producto.marca)).filter(Producto.id == producto_id).first()
+        if not producto:
+            return None
+        rows = db.query(Kardex, Usuario.nombre).outerjoin(Usuario, Usuario.id == Kardex.usuario_id) \
+            .filter(Kardex.producto_id == producto_id).order_by(Kardex.fecha, Kardex.id).all()
+
+        saldo = int(producto.stock_inicial or 0)
+        entradas = salidas = 0
+        movimientos = []
+        for mov, usuario in rows:
+            tipo = str(mov.tipo_movimiento).upper()
+            cantidad = int(mov.cantidad or 0)
+            es_entrada = tipo in InventarioService.KARDEX_ENTRADAS
+            saldo += cantidad if es_entrada else -cantidad
+            entradas += cantidad if es_entrada else 0
+            salidas += 0 if es_entrada else cantidad
+            movimientos.append({
+                "id": mov.id,
+                "fecha": mov.fecha.isoformat() + "Z" if mov.fecha else None,  # ponytail: fecha guardada en UTC naive
+                "tipo": tipo,
+                "entrada": cantidad if es_entrada else 0,
+                "salida": 0 if es_entrada else cantidad,
+                "saldo": saldo,
+                "referencia_id": mov.referencia_id,
+                "motivo": mov.motivo,
+                "usuario": usuario,
+            })
+        movimientos.reverse()
+        return {
+            "producto": {
+                "id": producto.id, "sku": producto.sku, "nombre": producto.nombre,
+                "marca": producto.marca.nombre_marca if producto.marca else None,
+                "precio": float(producto.precio or 0),
+            },
+            "saldo_inicial": int(producto.stock_inicial or 0),
+            "total_entradas": entradas,
+            "total_salidas": salidas,
+            "stock_actual": saldo,
+            "movimientos": movimientos,
+        }
+
     @staticmethod
     def _get_stock_by_product(db: Session, producto_ids: Optional[List[int]] = None) -> dict:
         """Calcula el stock de varios productos con una sola consulta al Kardex."""

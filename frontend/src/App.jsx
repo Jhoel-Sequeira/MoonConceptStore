@@ -9,6 +9,7 @@ import ClientesPage from './pages/Clientes';
 import InventarioPage from './pages/Inventario';
 import RecepcionPage from './pages/Recepcion';
 import BajasRetirosPage from './pages/BajasRetiros';
+import KardexPage from './pages/Kardex';
 import POSPage from './pages/POS';
 import DevolucionesPage from './pages/Devoluciones';
 import CierreCajaPage from './pages/CierreCaja';
@@ -115,6 +116,7 @@ export default function App() {
               <Route path="/catalogo-qr" element={<Navigate to="/inventario" replace />} />
               <Route path="/recepcion" element={<RecepcionPage />} />
               <Route path="/bajas-retiros" element={<BajasRetirosPage />} />
+              <Route path="/kardex" element={<KardexPage />} />
               <Route path="/pos" element={<POSPage />} />
               <Route path="/devoluciones" element={<DevolucionesPage />} />
               <Route path="/cierre-caja" element={<CierreCajaPage />} />

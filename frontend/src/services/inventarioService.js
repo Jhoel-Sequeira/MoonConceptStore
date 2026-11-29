@@ -18,6 +18,11 @@ export const inventarioService = {
     return response.data;
   },
 
+  getKardex: async (id) => {
+    const response = await api.get(`/inventario/${id}/kardex`);
+    return response.data;
+  },
+
   create: async (productoData) => {
     const response = await api.post('/inventario/', productoData);
     return response.data;

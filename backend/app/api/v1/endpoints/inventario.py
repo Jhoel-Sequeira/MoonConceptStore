@@ -47,6 +47,14 @@ def get_inventario_stats(db: Session = Depends(get_db)):
     """Obtener métricas globales de inventario"""
     return InventarioService.get_stats(db)
 
+@router.get("/{producto_id}/kardex")
+def get_kardex(producto_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    """Kardex de un producto: todos sus movimientos con saldo corrido."""
+    kardex = InventarioService.get_kardex(db, producto_id)
+    if not kardex:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Producto con ID {producto_id} no encontrado")
+    return kardex
+
 @router.get("/{producto_id}", response_model=ProductoResponse)
 def get_producto(producto_id: int, db: Session = Depends(get_db)):
     """Obtener un producto específico por ID"""

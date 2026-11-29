@@ -11,6 +11,7 @@ const navItems = [
   { name: 'Ventas', path: '/pos', icon: 'point_of_sale' },
   { name: 'Devoluciones', path: '/devoluciones', icon: 'assignment_return' },
   { name: 'Inventario', path: '/inventario', icon: 'inventory_2' },
+  { name: 'Kardex', path: '/kardex', icon: 'swap_vert' },
   { name: 'Clientes', path: '/clientes', icon: 'group' },
   { name: 'Marcas', path: '/marcas', icon: 'loyalty' },
   { name: 'Renta', path: '/renta', icon: 'payments' },
