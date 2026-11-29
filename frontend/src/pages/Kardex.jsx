@@ -139,7 +139,8 @@ export default function KardexPage() {
         <p className="mt-1 text-sm text-on-surface-variant">Busca un producto y consulta cada entrada y salida con su saldo.</p>
 
         <div className="relative mt-4 max-w-xl">
-          <label className="flex items-center gap-2 rounded-lg border border-surface-container-high bg-white px-3 py-2.5 focus-within:border-primary">
+          <div className="flex gap-2">
+          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-surface-container-high bg-white px-3 py-2.5 focus-within:border-primary">
             <span className="material-symbols-outlined text-lg text-on-surface-variant">search</span>
             <input
               value={search}
@@ -149,10 +150,11 @@ export default function KardexPage() {
               className="w-full bg-transparent outline-none"
             />
             {searching && <span className="text-xs text-on-surface-variant">Buscando…</span>}
-            <button type="button" onClick={() => setCameraOpen(true)} title="Escanear código QR" aria-label="Escanear código QR" className="flex shrink-0 items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-90">
-              <span className="material-symbols-outlined text-lg">qr_code_scanner</span><span className="hidden sm:inline">Escanear</span>
-            </button>
           </label>
+          <button type="button" onClick={() => setCameraOpen(true)} title="Escanear código QR" aria-label="Escanear código QR" className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90">
+            <span className="material-symbols-outlined text-lg">qr_code_scanner</span><span className="hidden sm:inline">Escanear QR</span>
+          </button>
+          </div>
           {results.length > 0 && (
             <ul className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-surface-container-high bg-white shadow-lg">
               {results.map((p) => (
