@@ -272,9 +272,9 @@ export default function LiquidacionesPage() {
               </div>
             </details>
             <label className="text-sm font-medium">Estado<select value={filter} onChange={(event) => setFilter(event.target.value)} className="mt-1 w-full rounded-lg border border-outline-variant px-3 py-2"><option>Todos</option><option>Pendiente</option><option>Pagado</option></select></label>
-            <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-2"><button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg bg-surface-container-low px-4 py-2 font-semibold text-on-surface disabled:opacity-50">Exportar CSV</button><button type="button" onClick={generate} disabled={!isPastPeriod || saving || !effectiveBrandIds.length} title={!isPastPeriod ? 'Las liquidaciones se generan cuando termina el mes.' : ''} className="rounded-lg bg-primary px-4 py-2 font-semibold text-on-primary disabled:opacity-50">{saving ? 'Procesando…' : `Generar y exportar (${effectiveBrandIds.length})`}</button></div>
+            <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-2"><button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg bg-surface-container-low px-4 py-2 font-semibold text-on-surface disabled:opacity-50">Exportar CSV</button><button type="button" onClick={generate} disabled={saving || !effectiveBrandIds.length} title={!isPastPeriod ? 'Mes en curso: solo se exporta el Excel, la liquidación se genera al terminar el mes.' : ''} className="rounded-lg bg-primary px-4 py-2 font-semibold text-on-primary disabled:opacity-50">{saving ? 'Procesando…' : `Generar y exportar (${effectiveBrandIds.length})`}</button></div>
           </div>
-          <p className="mt-3 text-xs text-on-surface-variant">El reporte usa el rango y las marcas elegidas. Las liquidaciones mensuales corresponden al mes de la fecha Hasta.{!isPastPeriod && <strong className="text-primary"> Podrás generar las liquidaciones de {period} cuando el mes termine.</strong>}</p>
+          <p className="mt-3 text-xs text-on-surface-variant">El reporte usa el rango y las marcas elegidas. Las liquidaciones mensuales corresponden al mes de la fecha Hasta.{!isPastPeriod && <strong className="text-primary"> Puedes exportar el Excel en cualquier momento; las liquidaciones de {period} se registrarán cuando el mes termine.</strong>}</p>
         </div>}
       </div>
 
@@ -332,6 +332,14 @@ export default function LiquidacionesPage() {
           <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="bg-surface-container-low text-xs uppercase text-on-surface-variant"><th className="p-3">Fecha</th><th className="p-3 text-right">Unidades</th><th className="p-3 text-right">Ventas de productos</th></tr></thead><tbody className="divide-y divide-surface-container-low">
             {report.por_dia.map((day) => <tr key={day.fecha}><td className="p-3">{day.fecha}</td><td className="p-3 text-right">{day.cantidad}</td><td className="p-3 text-right">{formatCordobas(day.ventas_brutas)}</td></tr>)}
             {!report.por_dia.length && <tr><td colSpan="3" className="p-6 text-center text-on-surface-variant">Sin ventas en este mes.</td></tr>}
+          </tbody></table></div>
+        </section>
+
+        <section className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-surface-container-low"><h2 className="font-bold text-on-surface">Retiros de mercadería</h2><p className="text-xs text-on-surface-variant">{summary.retiros || 0} retiros · {summary.unidades_retiradas || 0} unidades en {report.periodo}. Informativo: no modifica el neto a pagar.</p></div>
+          <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="bg-surface-container-low text-xs uppercase text-on-surface-variant"><th className="p-3">Retiro</th><th className="p-3">Fecha</th><th className="p-3">Marca</th><th className="p-3">Motivo</th><th className="p-3 text-right">Productos</th><th className="p-3 text-right">Unidades</th><th className="p-3">Estado</th></tr></thead><tbody className="divide-y divide-surface-container-low">
+            {(report.retiros || []).map((withdrawal) => <tr key={withdrawal.retiro_id}><td className="p-3 font-mono text-xs">{withdrawal.codigo}</td><td className="p-3 whitespace-nowrap">{withdrawal.fecha}</td><td className="p-3 font-semibold">{withdrawal.marca}</td><td className="p-3">{withdrawal.motivo}</td><td className="p-3 text-right">{withdrawal.items}</td><td className="p-3 text-right">{withdrawal.unidades}</td><td className="p-3">{withdrawal.estado}</td></tr>)}
+            {!(report.retiros || []).length && <tr><td colSpan="7" className="p-6 text-center text-on-surface-variant">Sin retiros en este período.</td></tr>}
           </tbody></table></div>
         </section>
 

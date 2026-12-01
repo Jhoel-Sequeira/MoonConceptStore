@@ -273,6 +273,23 @@ class LiquidacionesService:
             for item in product_rows_for_brand:
                 item["comision_tienda"] = Decimal("0.00")
                 item["neto_marca"] = item["bruto"] - item["comision_pos"]
+        # Retiros de mercadería del período: informativos (unidades), no modifican el neto a pagar.
+        withdrawal_rows = db.execute(text("""
+            SELECT r.id, r.marca_id, m.nombre_marca, r.fecha_retiro, r.motivo, e.nombre AS estado,
+                   count(d.detalle_id) AS items, COALESCE(sum(d.cantidad), 0) AS unidades
+            FROM retiros r
+            JOIN marcas m ON m.id = r.marca_id
+            JOIN estados e ON e.id = r.estado_id
+            LEFT JOIN detalle_retiro d ON d.retiro_id = r.id
+            WHERE r.fecha_retiro BETWEEN :first AND :last
+            GROUP BY r.id, m.nombre_marca, e.nombre
+            ORDER BY r.fecha_retiro DESC, r.id DESC
+        """), {"first": first, "last": last}).mappings().all()
+        withdrawals = [{
+            "retiro_id": row["id"], "codigo": f"RET-{row['id']:06d}", "marca_id": row["marca_id"], "marca": row["nombre_marca"],
+            "fecha": row["fecha_retiro"].isoformat(), "motivo": row["motivo"], "estado": row["estado"],
+            "items": int(row["items"]), "unidades": int(row["unidades"]),
+        } for row in withdrawal_rows if not brand_ids or row["marca_id"] in selected_brands]
         result = {
             "periodo": period or f"{first.isoformat()}..{last.isoformat()}",
             "resumen": {
@@ -286,7 +303,10 @@ class LiquidacionesService:
                 "cobrado_transferencia": collected.get("transferencia", Decimal("0")),
                 "venta_a_cuenta_marca": account_sales,
                 "transacciones": len(selected_sales),
+                "retiros": len(withdrawals),
+                "unidades_retiradas": sum(item["unidades"] for item in withdrawals),
             },
+            "retiros": withdrawals,
             "por_dia": sorted(daily.values(), key=lambda row: row["fecha"]),
             "por_marca": sorted(brands, key=lambda row: row["marca"].casefold()),
             "por_producto": sorted(products.values(), key=lambda row: (row["marca"].casefold(), row["producto"].casefold())),
@@ -578,6 +598,63 @@ class LiquidacionesService:
         sales_ws.page_setup.fitToWidth = 1
         sales_ws.page_setup.fitToHeight = 0
         sales_ws.page_setup.orientation = "landscape"
+        returns_ws = wb.create_sheet("Devoluciones")
+        returns_ws.sheet_view.showGridLines = False
+        returns_ws.freeze_panes = "A2"
+        returns = db.execute(text("""
+            SELECT r.fecha_devolucion, r.venta_id, p.sku, p.nombre AS producto, d.cantidad,
+                   d.monto_devuelto, r.metodo_reembolso, r.estado_reembolso
+            FROM devoluciones_venta r
+            JOIN ventas v ON v.id = r.venta_id
+            JOIN estados e ON e.id = v.estado_id AND e.modulo = 'ventas' AND e.nombre = 'Facturada'
+            JOIN devoluciones_venta_detalles d ON d.devolucion_id = r.id
+            JOIN productos p ON p.id = d.producto_id
+            WHERE p.marca_id = :brand_id AND r.fecha_devolucion >= :start AND r.fecha_devolucion < :end
+            ORDER BY r.fecha_devolucion, r.id, d.producto_id
+        """), {"brand_id": brand_id, "start": start, "end": end}).mappings().all()
+        return_headers = ["FECHA", "FACTURA", "CÓDIGO", "DESCRIPCIÓN", "UNIDADES", "MONTO DEVUELTO", "MÉTODO REEMBOLSO", "ESTADO"]
+        for column, (label, width) in enumerate(zip(return_headers, [20, 12, 18, 34, 12, 18, 20, 16]), start=1):
+            cell = returns_ws.cell(1, column, label)
+            cell.font = Font(name="Segoe UI", size=9, bold=True, color=ink)
+            cell.fill = PatternFill("solid", fgColor=gold_light)
+            cell.border = border
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            returns_ws.column_dimensions[get_column_letter(column)].width = width
+        returns_ws.row_dimensions[1].height = 34
+        for row_index, ret in enumerate(returns, start=2):
+            return_date = ret["fecha_devolucion"].replace(tzinfo=timezone.utc).astimezone(MANAGUA).replace(tzinfo=None)
+            values = [return_date, ret["venta_id"], ret["sku"] or "—", ret["producto"], ret["cantidad"],
+                      float(_decimal(ret["monto_devuelto"])), ret["metodo_reembolso"], ret["estado_reembolso"]]
+            for column, value in enumerate(values, start=1):
+                cell = returns_ws.cell(row_index, column, value)
+                cell.font = Font(name="Segoe UI", size=9, color=ink)
+                cell.fill = PatternFill("solid", fgColor=zebra if row_index % 2 == 0 else white)
+                cell.border = border
+                cell.alignment = Alignment(vertical="center", horizontal="right" if column in (5, 6) else "left", wrap_text=column == 4)
+                if column == 1:
+                    cell.number_format = "dd/mm/yyyy hh:mm"
+                elif column == 6:
+                    cell.number_format = '"C$"#,##0.00'
+        if returns:
+            totals_row = len(returns) + 2
+            returns_ws.cell(totals_row, 4, "TOTALES")
+            returns_ws.cell(totals_row, 5, sum(int(r["cantidad"]) for r in returns))
+            returns_ws.cell(totals_row, 6, float(sum((_decimal(r["monto_devuelto"]) for r in returns), Decimal("0")))).number_format = '"C$"#,##0.00'
+            for column in range(1, 9):
+                cell = returns_ws.cell(totals_row, column)
+                cell.fill = PatternFill("solid", fgColor=gold)
+                cell.border = border
+                cell.font = Font(name="Segoe UI", size=9, bold=True, color=white)
+                cell.alignment = Alignment(horizontal="right" if column in (4, 5, 6) else "left", vertical="center")
+            returns_ws.auto_filter.ref = f"A1:H{len(returns) + 1}"
+        else:
+            returns_ws.merge_cells("A2:H2")
+            returns_ws["A2"] = "Sin devoluciones en el período."
+            returns_ws["A2"].font = Font(name="Segoe UI", size=9, italic=True, color=muted)
+        returns_ws.sheet_properties.pageSetUpPr.fitToPage = True
+        returns_ws.page_setup.fitToWidth = 1
+        returns_ws.page_setup.fitToHeight = 0
+        returns_ws.page_setup.orientation = "landscape"
         wb.properties.creator = "Moon Concept Store"
         output = BytesIO()
         wb.save(output)
@@ -742,7 +819,8 @@ class LiquidacionesService:
         export_ids = [brand_id for brand_id in selected_ids if brand_id in sales_brand_ids]
         if not export_ids:
             raise HTTPException(status_code=422, detail="No hay ventas de las marcas seleccionadas en ese mes.")
-        LiquidacionesService.generate(db, period, export_ids)
+        if _period(period)[0] < datetime.now(MANAGUA).date().replace(day=1):
+            LiquidacionesService.generate(db, period, export_ids)  # ponytail: open months export without creating settlements.
         output = BytesIO()
         with ZipFile(output, "w", ZIP_DEFLATED) as archive:
             for brand_id in export_ids:
