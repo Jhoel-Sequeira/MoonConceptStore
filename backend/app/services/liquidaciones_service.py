@@ -327,7 +327,8 @@ class LiquidacionesService:
         return result
 
     @staticmethod
-    def generate_brand_excel(db: Session, brand_id: int, period: str) -> tuple[bytes, str]:
+    def generate_brand_excel(db: Session, brand_id: int, period: str | None = None, *,
+                             desde: date | None = None, hasta: date | None = None) -> tuple[bytes, str]:
         brand_info = db.execute(text("""
             SELECT id, nombre_marca, codigo, categoria, nombre_representante, email, telefono, logo
             FROM marcas WHERE id = :brand_id
@@ -335,13 +336,17 @@ class LiquidacionesService:
         if not brand_info:
             raise HTTPException(status_code=404, detail="Marca no encontrada.")
 
-        report = LiquidacionesService.report(db, period, _compare=False)
+        report = LiquidacionesService.report(db, period, _compare=False, desde=desde, hasta=hasta)
         brand = next((item for item in report["por_marca"] if item["marca_id"] == brand_id), None)
         if not brand:
             raise HTTPException(status_code=404, detail="La marca no tiene ventas en ese período.")
         products = [item for item in report["por_producto"] if item["marca_id"] == brand_id]
-        settlement = next((item for item in LiquidacionesService.list_for_period(db, period) if item["marca_id"] == brand_id), None)
-        first, last = _period(period)
+        first, last = (desde, hasta) if desde and hasta else _period(period)
+        period = period or report["periodo"]
+        # ponytail: a settlement is only shown when the range is exactly one registered month.
+        month = first.strftime("%Y-%m")
+        settlement = next((item for item in LiquidacionesService.list_for_period(db, month)
+                           if item["marca_id"] == brand_id), None) if _period(month) == (first, last) else None
         start, end = utc_naive_bounds(first, last + timedelta(days=1))
         sales = db.execute(text("""
             SELECT v.id AS venta_id, v.fecha_venta, v.total AS total_venta, v.comision_pos,

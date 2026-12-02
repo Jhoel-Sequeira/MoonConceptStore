@@ -19,11 +19,15 @@ router = APIRouter()
 @router.get("/marca/{marca_id}/excel")
 def export_brand_settlement_excel(
     marca_id: int = Path(gt=0),
-    periodo: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    periodo: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    desde: date | None = Query(default=None),
+    hasta: date | None = Query(default=None),
     db: Session = Depends(get_db),
     _: Usuario = Depends(get_current_user),
 ):
-    content, filename = LiquidacionesService.generate_brand_excel(db, marca_id, periodo)
+    if periodo and (desde or hasta):
+        raise HTTPException(status_code=422, detail="Usa un mes o un rango de fechas, no ambos.")
+    content, filename = LiquidacionesService.generate_brand_excel(db, marca_id, periodo, desde=desde, hasta=hasta)
     return StreamingResponse(
         iter([content]),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -57,10 +61,11 @@ def get_liquidaciones(
 @router.post("/generar")
 def generate_liquidaciones(
     periodo: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    marca_ids: list[int] | None = Body(default=None),
     db: Session = Depends(get_db),
     _: Usuario = Depends(get_current_user),
 ):
-    return LiquidacionesService.generate(db, periodo)
+    return LiquidacionesService.generate(db, periodo, marca_ids)
 
 
 @router.post("/generar-exportar")

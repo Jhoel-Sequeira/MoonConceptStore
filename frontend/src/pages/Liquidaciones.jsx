@@ -152,7 +152,11 @@ export default function LiquidacionesPage() {
     setNotice('');
     try {
       const brandIds = selectedBrandIds ?? brands.map((brand) => brand.id);
-      const result = await finanzasService.generarYDescargarLiquidaciones(period, brandIds);
+      const result = await finanzasService.generarYDescargarLiquidaciones(period, brandIds, {
+        generar: false, // exportar no registra liquidaciones; solo descarga el rango elegido
+        rango: { desde: reportStart, hasta: reportEnd },
+        nombres: Object.fromEntries(brands.map((brand) => [brand.id, brand.nombre_marca])),
+      });
       setNotice(`${result.exportadas} liquidaciones exportadas en Excel.${result.sinVentas ? ` ${result.sinVentas} marcas seleccionadas no tuvieron ventas en ${period}.` : ''}`);
       await refresh();
     } catch (err) {
@@ -234,7 +238,7 @@ export default function LiquidacionesPage() {
     setSaving(true);
     setError('');
     try {
-      await finanzasService.descargarLiquidacionExcel(previewBrand.marca_id, period, previewBrand.marca);
+      await finanzasService.descargarLiquidacionExcel(previewBrand.marca_id, period, previewBrand.marca, { desde: reportStart, hasta: reportEnd });
     } catch (err) {
       setError(err.response?.data?.detail || 'No se pudo descargar el Excel de la liquidación.');
     } finally {
@@ -274,7 +278,7 @@ export default function LiquidacionesPage() {
             <label className="text-sm font-medium">Estado<select value={filter} onChange={(event) => setFilter(event.target.value)} className="mt-1 w-full rounded-lg border border-outline-variant px-3 py-2"><option>Todos</option><option>Pendiente</option><option>Pagado</option></select></label>
             <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-2"><button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg bg-surface-container-low px-4 py-2 font-semibold text-on-surface disabled:opacity-50">Exportar CSV</button><button type="button" onClick={generate} disabled={saving || !effectiveBrandIds.length} title={!isPastPeriod ? 'Mes en curso: solo se exporta el Excel, la liquidación se genera al terminar el mes.' : ''} className="rounded-lg bg-primary px-4 py-2 font-semibold text-on-primary disabled:opacity-50">{saving ? 'Procesando…' : `Generar y exportar (${effectiveBrandIds.length})`}</button></div>
           </div>
-          <p className="mt-3 text-xs text-on-surface-variant">El reporte usa el rango y las marcas elegidas. Las liquidaciones mensuales corresponden al mes de la fecha Hasta.{!isPastPeriod && <strong className="text-primary"> Puedes exportar el Excel en cualquier momento; las liquidaciones de {period} se registrarán cuando el mes termine.</strong>}</p>
+          <p className="mt-3 text-xs text-on-surface-variant">El reporte usa el rango y las marcas elegidas. Las liquidaciones mensuales corresponden al mes de la fecha Hasta.<strong className="text-primary"> El Excel exporta todos los datos del rango elegido, sin importar si el mes terminó.</strong></p>
         </div>}
       </div>
 
