@@ -98,6 +98,7 @@ export default function AdminPage() {
     try {
       const { confirmPassword, ...formData } = form;
       const payload = { ...formData, nombre: form.nombre.trim(), email: form.email.trim(), usuario: form.usuario.trim() };
+      if (!payload.email) delete payload.email;
       if (editingUser) {
         if (!payload.password) delete payload.password;
         await adminService.updateUser(editingUser.id, payload);
@@ -120,10 +121,10 @@ export default function AdminPage() {
   const credentialsMessage = credentialsToShare && [
     `Acceso a Room Concept Store para ${credentialsToShare.nombre}`,
     `Usuario: ${credentialsToShare.usuario}`,
-    `Correo: ${credentialsToShare.email}`,
+    credentialsToShare.email && `Correo: ${credentialsToShare.email}`,
     `Contraseña: ${credentialsToShare.password}`,
     'Guarda estas credenciales en un lugar seguro.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 
   const copyCredentials = async () => {
     try {
@@ -214,7 +215,7 @@ export default function AdminPage() {
                   return (
                     <tr key={user.id} className="hover:bg-surface-container-low/40">
                       <td className="px-4 py-3"><div className="flex items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-fixed text-xs font-semibold text-primary">{initials(user.nombre)}</span><span className="min-w-0"><span className="block truncate font-semibold text-on-surface">{user.nombre}</span><span className="block text-xs text-on-surface-variant">@{user.usuario}</span></span></div></td>
-                      <td className="px-4 py-3 text-on-surface-variant">{user.email}</td>
+                      <td className="px-4 py-3 text-on-surface-variant">{user.email || '—'}</td>
                       <td className="px-4 py-3"><span className="rounded-full bg-surface-container-low px-2.5 py-1 text-xs font-medium text-on-surface">{user.rol}</span></td>
                       <td className="px-4 py-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? 'bg-secondary-fixed/50 text-on-secondary-fixed-variant' : 'bg-surface-container-high text-on-surface-variant'}`}><span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-secondary' : 'bg-outline'}`} />{user.estado}</span></td>
                       <td className="px-4 py-3 text-on-surface-variant">{created}</td>
@@ -240,7 +241,7 @@ export default function AdminPage() {
             </div>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">Nombre completo<input required minLength={2} maxLength={255} autoComplete="name" value={form.nombre} onChange={(event) => setForm({ ...form, nombre: event.target.value })} className="h-10 rounded-lg bg-surface-container-low px-3 font-normal outline-none focus:ring-1 focus:ring-primary" /></label>
-              <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">Correo electrónico<input required type="email" maxLength={255} autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className="h-10 rounded-lg bg-surface-container-low px-3 font-normal outline-none focus:ring-1 focus:ring-primary" /></label>
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">Correo electrónico (opcional)<input type="email" maxLength={255} autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className="h-10 rounded-lg bg-surface-container-low px-3 font-normal outline-none focus:ring-1 focus:ring-primary" /></label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">Nombre de usuario<input required minLength={3} maxLength={100} pattern="[A-Za-z0-9._-]+" autoComplete="username" value={form.usuario} onChange={(event) => setForm({ ...form, usuario: event.target.value })} className="h-10 rounded-lg bg-surface-container-low px-3 font-normal outline-none focus:ring-1 focus:ring-primary" /><span className="text-xs font-normal text-on-surface-variant">Usa letras sin tilde, números, punto, guion o guion bajo.</span></label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">Rol<select required value={form.rol} onChange={(event) => setForm({ ...form, rol: event.target.value })} className="h-10 rounded-lg bg-surface-container-low px-3 font-normal outline-none focus:ring-1 focus:ring-primary">{roles.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">{editingUser ? 'Nueva contraseña (opcional)' : 'Contraseña inicial'}<input required={!editingUser} type="password" minLength={8} maxLength={72} autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} className="h-10 rounded-lg bg-surface-container-low px-3 font-normal outline-none focus:ring-1 focus:ring-primary" /><span className="text-xs font-normal text-on-surface-variant">Mínimo 8 caracteres. Si cambias la contraseña, confirma el mismo valor abajo.</span></label>

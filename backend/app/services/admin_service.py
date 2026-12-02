@@ -12,6 +12,7 @@ from app.schemas.admin import UserCreate, UserRole, UserUpdate
 
 password_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+NO_EMAIL_SUFFIX = "@sin-correo.local"
 AVAILABLE_ROLES: list[UserRole] = [
     "Administrador General",
     "Cajero / Operador POS",
@@ -48,8 +49,11 @@ class AdminService:
         ).scalar_one())
 
     @staticmethod
-    def _validate_email(email: str) -> str:
-        normalized = email.strip().lower()
+    def _validate_email(email: str | None, username: str) -> str:
+        normalized = (email or "").strip().lower()
+        if not normalized:
+            # ponytail: usuarios.email is NOT NULL UNIQUE and the DB must not change; placeholder is hidden in _serialize.
+            return f"{username}{NO_EMAIL_SUFFIX}"
         if not EMAIL_PATTERN.fullmatch(normalized):
             raise ValueError("Escribe un correo electrónico válido.")
         return normalized
@@ -64,7 +68,7 @@ class AdminService:
         return {
             "id": user.id,
             "nombre": user.nombre,
-            "email": user.email,
+            "email": "" if user.email.endswith(NO_EMAIL_SUFFIX) else user.email,
             "usuario": user.usuario,
             "rol": user.rol,
             "estado_id": user.estado_id,
@@ -88,7 +92,7 @@ class AdminService:
     def create_user(cls, db: Session, data: UserCreate) -> dict:
         name = data.nombre.strip()
         username = data.usuario.strip().lower()
-        email = cls._validate_email(data.email)
+        email = cls._validate_email(data.email, username)
         cls._validate_password(data.password)
         if not name:
             raise ValueError("El nombre es obligatorio.")
@@ -123,8 +127,8 @@ class AdminService:
         if not user:
             raise LookupError("No se encontró el usuario.")
         active_status_id = cls._status_id(db, active=True)
-        new_email = cls._validate_email(data.email)
         new_username = data.usuario.strip().lower()
+        new_email = cls._validate_email(data.email, new_username)
         if not re.fullmatch(r"[a-zA-Z0-9._-]{3,100}", new_username):
             raise ValueError("El usuario solo puede contener letras, números, punto, guion y guion bajo.")
         duplicate = db.query(Usuario.id).filter(

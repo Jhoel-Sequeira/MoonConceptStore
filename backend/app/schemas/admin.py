@@ -13,7 +13,7 @@ UserRole = Literal[
 
 class UserCreate(BaseModel):
     nombre: str = Field(min_length=2, max_length=255)
-    email: str = Field(min_length=5, max_length=255)
+    email: Optional[str] = Field(default=None, max_length=255)
     usuario: str = Field(min_length=3, max_length=100)
     password: str = Field(min_length=8, max_length=72)
     rol: UserRole
@@ -21,7 +21,7 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     nombre: str = Field(min_length=2, max_length=255)
-    email: str = Field(min_length=5, max_length=255)
+    email: Optional[str] = Field(default=None, max_length=255)
     usuario: str = Field(min_length=3, max_length=100)
     rol: UserRole
     password: Optional[str] = Field(default=None, min_length=8, max_length=72)
