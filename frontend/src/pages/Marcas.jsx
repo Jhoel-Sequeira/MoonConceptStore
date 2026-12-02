@@ -337,23 +337,6 @@ export default function MarcasPage() {
     }
   };
 
-  // Descarga reporte en formato CSV
-  const handleDownloadCSV = () => {
-    const headers = "ID,Codigo,Marca,Categoria,Representante,Email,Telefono,Pais,Banco,Cuenta,Estado\n";
-    const rows = brands.map(b =>
-      `"${b.id}","${b.codigo}","${b.nombre_marca}","${b.categoria}","${b.nombre_representante}","${b.email}","${b.telefono}","${b.ciudad_pais}","${b.banco}","${b.no_cuenta}","${b.estado_id === 2 ? 'Activa' : 'Inactiva'}"`
-    ).join("\n");
-
-    const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `reporte_marcas_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   // Copiar link de Onboarding
   const handleCopyLink = () => {
     navigator.clipboard.writeText("https://brandhub.pos/onboarding/nueva-marca");
