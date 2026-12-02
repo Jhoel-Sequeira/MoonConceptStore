@@ -238,15 +238,18 @@ class LiquidacionesService:
             charge_to_apply = (
                 _decimal(charge["deducciones_liquidacion"])
                 if charge.get("deducciones_liquidacion") is not None
-                else min(max(base_net, Decimal("0")), pending_charge)
+                else _decimal(charge.get("compras_periodo"))  # ponytail: solo compras dentro del rango; el neto puede quedar negativo.
             )
+            settled = charge.get("deducciones_liquidacion") is not None
             brands.append({
                 **brand, "comision_tienda": commission,
                 "neto_antes_deducciones": base_net,
                 "compras_periodo": _decimal(charge.get("compras_periodo")),
                 "descuentos_pendientes": pending_charge,
                 "total_deducciones_marca": charge_to_apply,
-                "neto_pagar": max(base_net - pending_charge, Decimal("0")),
+                # Si el período ya está liquidado, pending_charge ya excluye lo aplicado en esa liquidación.
+                "saldo_compras_pendiente": pending_charge if settled else Decimal("0"),
+                "neto_pagar": base_net - charge_to_apply,
             })
         if brand_ids:
             brands = [brand for brand in brands if brand["marca_id"] in selected_brands]
@@ -290,8 +293,26 @@ class LiquidacionesService:
             "fecha": row["fecha_retiro"].isoformat(), "motivo": row["motivo"], "estado": row["estado"],
             "items": int(row["items"]), "unidades": int(row["unidades"]),
         } for row in withdrawal_rows if not brand_ids or row["marca_id"] in selected_brands]
+        # Compras que las marcas hicieron en el colectivo (facturas a su nombre) dentro del rango.
+        purchase_rows = db.execute(text("""
+            SELECT v.id, v.marca_cliente_id AS marca_id, m.nombre_marca, v.fecha_venta, v.total, v.descontar_de_liquidacion,
+                   (SELECT string_agg(p.nombre || ' x' || vd.cantidad, ', ' ORDER BY vd.id)
+                    FROM venta_detalles vd JOIN productos p ON p.id = vd.producto_id WHERE vd.venta_id = v.id) AS articulos
+            FROM ventas v
+            JOIN marcas m ON m.id = v.marca_cliente_id
+            JOIN estados e ON e.id = v.estado_id AND e.modulo = 'ventas' AND e.nombre = 'Facturada'
+            WHERE v.fecha_venta >= :start AND v.fecha_venta < :end
+            ORDER BY v.fecha_venta DESC, v.id DESC
+        """), {"start": start, "end": end}).mappings().all()
+        purchases = [{
+            "venta_id": row["id"], "marca_id": row["marca_id"], "marca": row["nombre_marca"],
+            "fecha": row["fecha_venta"].replace(tzinfo=timezone.utc).astimezone(MANAGUA).date().isoformat(),
+            "articulos": row["articulos"] or "", "total": _decimal(row["total"]),
+            "descontada": bool(row["descontar_de_liquidacion"]),
+        } for row in purchase_rows if not brand_ids or row["marca_id"] in selected_brands]
         result = {
             "periodo": period or f"{first.isoformat()}..{last.isoformat()}",
+            "compras": purchases,
             "resumen": {
                 "ventas_brutas": gross,
                 "comision_tienda": store_commission,
@@ -473,7 +494,7 @@ class LiquidacionesService:
 
         ws.merge_cells("A9:L9")
         payment_status = settlement["estado"] if settlement else "Sin liquidación generada"
-        ws["A9"] = f"ESTADO: {payment_status} · Comisión POS: C$ {brand['comision_pos']:,.2f} · Saldo de compras pendiente: C$ {brand['descuentos_pendientes'] - brand['total_deducciones_marca']:,.2f}."
+        ws["A9"] = f"ESTADO: {payment_status} · Comisión POS: C$ {brand['comision_pos']:,.2f} · Saldo de compras pendiente: C$ {brand['saldo_compras_pendiente']:,.2f}."
         ws["A9"].font = Font(name="Segoe UI", size=9, bold=True, color=ink)
         ws["A9"].fill = PatternFill("solid", fgColor=blush)
         ws["A9"].alignment = Alignment(vertical="center", wrap_text=True)
@@ -711,6 +732,65 @@ class LiquidacionesService:
         withdrawals_ws.page_setup.fitToWidth = 1
         withdrawals_ws.page_setup.fitToHeight = 0
         withdrawals_ws.page_setup.orientation = "landscape"
+        purchases_ws = wb.create_sheet("Compras")
+        purchases_ws.sheet_view.showGridLines = False
+        purchases_ws.freeze_panes = "A2"
+        # Compras que la marca hizo en el colectivo: facturas a su nombre (ventas.marca_cliente_id).
+        purchases = db.execute(text("""
+            SELECT v.fecha_venta, v.id AS venta_id, p.sku, p.nombre AS producto, mv.nombre_marca AS marca_vendedora,
+                   vd.cantidad, vd.precio_unitario, vd.descuento, vd.subtotal, v.descontar_de_liquidacion
+            FROM ventas v
+            JOIN estados e ON e.id = v.estado_id AND e.modulo = 'ventas' AND e.nombre = 'Facturada'
+            JOIN venta_detalles vd ON vd.venta_id = v.id
+            JOIN productos p ON p.id = vd.producto_id
+            LEFT JOIN marcas mv ON mv.id = p.marca_id
+            WHERE v.marca_cliente_id = :brand_id AND v.fecha_venta >= :start AND v.fecha_venta < :end
+            ORDER BY v.fecha_venta, v.id, vd.producto_id
+        """), {"brand_id": brand_id, "start": start, "end": end}).mappings().all()
+        purchase_headers = ["FECHA", "FACTURA", "CÓDIGO", "DESCRIPCIÓN", "MARCA VENDEDORA", "UNIDADES", "PRECIO UNITARIO", "DESCUENTO", "SUBTOTAL", "ESTADO"]
+        for column, (label, width) in enumerate(zip(purchase_headers, [20, 12, 18, 34, 24, 12, 16, 14, 16, 26]), start=1):
+            cell = purchases_ws.cell(1, column, label)
+            cell.font = Font(name="Segoe UI", size=9, bold=True, color=ink)
+            cell.fill = PatternFill("solid", fgColor=gold_light)
+            cell.border = border
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            purchases_ws.column_dimensions[get_column_letter(column)].width = width
+        purchases_ws.row_dimensions[1].height = 34
+        for row_index, pur in enumerate(purchases, start=2):
+            purchase_date = pur["fecha_venta"].replace(tzinfo=timezone.utc).astimezone(MANAGUA).replace(tzinfo=None)
+            values = [purchase_date, pur["venta_id"], pur["sku"] or "—", pur["producto"], pur["marca_vendedora"] or "—", pur["cantidad"],
+                      float(_decimal(pur["precio_unitario"])), float(_decimal(pur["descuento"])), float(_decimal(pur["subtotal"])),
+                      "Descontada de la liquidación" if pur["descontar_de_liquidacion"] else "Sin descuento en liquidación"]
+            for column, value in enumerate(values, start=1):
+                cell = purchases_ws.cell(row_index, column, value)
+                cell.font = Font(name="Segoe UI", size=9, color=ink)
+                cell.fill = PatternFill("solid", fgColor=zebra if row_index % 2 == 0 else white)
+                cell.border = border
+                cell.alignment = Alignment(vertical="center", horizontal="right" if column in (6, 7, 8, 9) else "left", wrap_text=column in (4, 5, 10))
+                if column == 1:
+                    cell.number_format = "dd/mm/yyyy hh:mm"
+                elif column in (7, 8, 9):
+                    cell.number_format = '"C$"#,##0.00'
+        if purchases:
+            totals_row = len(purchases) + 2
+            purchases_ws.cell(totals_row, 4, "TOTALES")
+            purchases_ws.cell(totals_row, 6, sum(int(x["cantidad"]) for x in purchases))
+            purchases_ws.cell(totals_row, 9, float(sum((_decimal(x["subtotal"]) for x in purchases), Decimal("0")))).number_format = '"C$"#,##0.00'
+            for column in range(1, 11):
+                cell = purchases_ws.cell(totals_row, column)
+                cell.fill = PatternFill("solid", fgColor=gold)
+                cell.border = border
+                cell.font = Font(name="Segoe UI", size=9, bold=True, color=white)
+                cell.alignment = Alignment(horizontal="right" if column in (4, 6, 9) else "left", vertical="center")
+            purchases_ws.auto_filter.ref = f"A1:J{len(purchases) + 1}"
+        else:
+            purchases_ws.merge_cells("A2:J2")
+            purchases_ws["A2"] = "Sin compras de la marca en el período."
+            purchases_ws["A2"].font = Font(name="Segoe UI", size=9, italic=True, color=muted)
+        purchases_ws.sheet_properties.pageSetUpPr.fitToPage = True
+        purchases_ws.page_setup.fitToWidth = 1
+        purchases_ws.page_setup.fitToHeight = 0
+        purchases_ws.page_setup.orientation = "landscape"
         wb.properties.creator = "Moon Concept Store"
         output = BytesIO()
         wb.save(output)
@@ -758,17 +838,17 @@ class LiquidacionesService:
                 # ponytail: oldest unpaid brand invoices consume available settlement proceeds first.
                 db.execute(text("SELECT pg_advisory_xact_lock(:namespace, :brand_id)"),
                            {"namespace": 19841024, "brand_id": brand["marca_id"]})
-                period_end = utc_naive_bounds(last + timedelta(days=1), last + timedelta(days=2))[0]
+                period_start, period_end = utc_naive_bounds(first, last + timedelta(days=1))
                 pending_charge = _decimal(db.execute(text("""
                     SELECT COALESCE(sum(c.monto - COALESCE((
                       SELECT sum(a.monto_aplicado) FROM liquidacion_cargos_marca a WHERE a.cargo_id=c.id
                     ), 0)), 0)
                     FROM cargos_marca c
-                    WHERE c.marca_id=:brand_id AND c.creado_en < :end
-                """), {"brand_id": brand["marca_id"], "end": period_end}).scalar_one())
+                    WHERE c.marca_id=:brand_id AND c.creado_en >= :start AND c.creado_en < :end
+                """), {"brand_id": brand["marca_id"], "start": period_start, "end": period_end}).scalar_one())
                 brand["descuentos_pendientes"] = pending_charge
-                brand["total_deducciones_marca"] = min(max(brand["neto_antes_deducciones"], Decimal("0")), pending_charge)
-                brand["neto_pagar"] = max(brand["neto_antes_deducciones"] - brand["total_deducciones_marca"], Decimal("0"))
+                brand["total_deducciones_marca"] = pending_charge
+                brand["neto_pagar"] = brand["neto_antes_deducciones"] - pending_charge
                 settlement_id = db.execute(text("""
                     INSERT INTO liquidaciones
                     (marca_id, periodo_inicio, periodo_fin, total_bruto, total_comision_pos,
@@ -792,11 +872,11 @@ class LiquidacionesService:
                       FROM liquidacion_cargos_marca a
                       WHERE a.cargo_id=c.id
                     ) aplicado ON true
-                    WHERE c.marca_id=:brand_id AND c.creado_en < :end
+                    WHERE c.marca_id=:brand_id AND c.creado_en >= :start AND c.creado_en < :end
                       AND c.monto > COALESCE(aplicado.monto, 0)
                     ORDER BY c.creado_en, c.id
                     FOR UPDATE OF c
-                    """), {"brand_id": brand["marca_id"], "end": period_end}).mappings().all()
+                    """), {"brand_id": brand["marca_id"], "start": period_start, "end": period_end}).mappings().all()
                 for cargo in cargo_rows:
                     if remaining_deduction <= 0:
                         break
