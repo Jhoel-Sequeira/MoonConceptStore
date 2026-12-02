@@ -806,15 +806,15 @@ export default function POSPage() {
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 modal-scroll-overlay">
           <section role="dialog" aria-modal="true" aria-labelledby="qr-camera-title" className="w-full max-w-md overflow-hidden rounded-2xl bg-surface-container-lowest shadow-2xl">
             <header className="flex items-center justify-between border-b border-surface-container-low p-4">
-              <div><h2 id="qr-camera-title" className="font-bold text-on-surface">Escanear producto</h2><p className="text-xs text-on-surface-variant">Enfoca el c?digo QR del producto</p></div>
-              <button type="button" onClick={() => setCameraOpen(false)} aria-label="Cerrar esc?ner" className="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low"><span className="material-symbols-outlined">close</span></button>
+              <div><h2 id="qr-camera-title" className="font-bold text-on-surface">Escanear producto</h2><p className="text-xs text-on-surface-variant">Enfoca el código QR del producto</p></div>
+              <button type="button" onClick={() => setCameraOpen(false)} aria-label="Cerrar escáner" className="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low"><span className="material-symbols-outlined">close</span></button>
             </header>
             <div className="relative aspect-square bg-black">
               <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />
               <div className="pointer-events-none absolute inset-[15%] rounded-2xl border-2 border-white/90 shadow-[0_0_0_999px_rgba(0,0,0,0.25)]" />
             </div>
             <div className="p-4">
-              {cameraError ? <p role="alert" className="rounded-lg bg-error-container p-3 text-sm text-on-surface">{cameraError}</p> : <p className="text-center text-sm text-on-surface-variant">Mant?n el c?digo dentro del recuadro.</p>}
+              {cameraError ? <p role="alert" className="rounded-lg bg-error-container p-3 text-sm text-on-surface">{cameraError}</p> : <p className="text-center text-sm text-on-surface-variant">Mantén el código dentro del recuadro.</p>}
               <button type="button" onClick={() => setCameraOpen(false)} className="mt-3 w-full rounded-lg border border-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface">Cerrar</button>
             </div>
           </section>

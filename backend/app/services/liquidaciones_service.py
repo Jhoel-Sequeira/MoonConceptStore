@@ -479,7 +479,7 @@ class LiquidacionesService:
         ws["A9"].alignment = Alignment(vertical="center", wrap_text=True)
         ws.row_dimensions[9].height = 25
 
-        headers = ["#", "SKU / CÓDIGO", "PRODUCTO", "UNIDADES", "VENTAS BRUTAS", "EFECTIVO", "TARJETA", "TRANSFERENCIA", "CR?DITO", "CUENTA MARCA", "COMISIÓN POS", "NETO MARCA"]
+        headers = ["#", "SKU / CÓDIGO", "PRODUCTO", "UNIDADES", "VENTAS BRUTAS", "EFECTIVO", "TARJETA", "TRANSFERENCIA", "CRÉDITO", "CUENTA MARCA", "COMISIÓN POS", "NETO MARCA"]
         for column, label in enumerate(headers, start=1):
             cell = ws.cell(10, column, label)
             cell.font = Font(name="Segoe UI", size=9, bold=True, color=white if column >= 5 else ink)

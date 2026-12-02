@@ -378,7 +378,7 @@ class InventarioService:
         center_x = width // 2
         card.paste(qr_image, ((width - qr_image.width) // 2, 38))
 
-        sku_label = f"Codigo: {sku}"
+        sku_label = f"Código: {sku}"
         detail_size = 30
         while detail_size > 24 and draw.textbbox((0, 0), sku_label, font=detail_font)[2] > 760:
             detail_size -= 2

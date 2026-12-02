@@ -75,9 +75,9 @@ export default function RecepcionPage() {
       link.download = `QR_Recepcion_${detail.ingreso_id}.docx`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify(`Se descargaron ${detail.productos.length} codigos QR en Word.`, 'success');
+      notify(`Se descargaron ${detail.productos.length} códigos QR en Word.`, 'success');
     } catch (err) {
-      notify(err.response?.data?.detail || 'No se pudo crear el documento Word de codigos QR.', 'error');
+      notify(err.response?.data?.detail || 'No se pudo crear el documento Word de códigos QR.', 'error');
     } finally {
       setDownloadingQr(false);
     }

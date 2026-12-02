@@ -308,7 +308,7 @@ export default function CatalogoQRPage() {
       link.download = 'Codigos_QR.docx';
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify(`Se descargaron ${selectedList.length} codigos QR en Word.`, 'success');
+      notify(`Se descargaron ${selectedList.length} códigos QR en Word.`, 'success');
     } catch (err) {
       console.error('Error exportando QR a Word:', err);
       notify(err.response?.data?.detail || 'No se pudo crear el documento Word de códigos QR.', 'error');
@@ -331,7 +331,7 @@ export default function CatalogoQRPage() {
       p.codigo_qr,
     ]);
     const csvContent =
-      'data:text/csv;charset=utf-8,' +
+      'data:text/csv;charset=utf-8,﻿' +
       [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
@@ -712,7 +712,7 @@ export default function CatalogoQRPage() {
                       }} />
                     </label>}
                   </div>
-                  <p className="text-center text-[11px] text-on-surface-variant">Hasta 10 im?genes ? 8 MB c/u</p>
+                  <p className="text-center text-[11px] text-on-surface-variant">Hasta 10 imágenes · 8 MB c/u</p>
                 </div>
 
                 <div className="space-y-3">
@@ -753,7 +753,7 @@ export default function CatalogoQRPage() {
                     </label>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <label className="block text-xs font-medium text-on-surface-variant">Stock cr?tico
+                    <label className="block text-xs font-medium text-on-surface-variant">Stock crítico
                       <input type="number" min="0" value={formData.stock_critico} onChange={(event) => setFormData({ ...formData, stock_critico: event.target.value })} className="mt-1 w-full rounded-lg border border-outline-variant/30 bg-white/70 px-3 py-2.5 text-sm text-on-surface outline-none focus:border-primary" />
                     </label>
                     {!categoryHasSizeField && <label className="block text-xs font-medium text-on-surface-variant">Talla / tamaño / variante

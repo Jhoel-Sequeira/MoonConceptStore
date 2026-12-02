@@ -928,7 +928,7 @@ class MarcasService:
 
     @staticmethod
     def generate_import_qr_pdf(productos_procesados: list) -> bytes:
-        # ponytail: rasterizar una hoja carta con Pillow evita a?adir una dependencia PDF.
+        # ponytail: rasterizar una hoja carta con Pillow evita añadir una dependencia PDF.
         page_width, page_height = 1275, 1650  # Carta a 150 DPI
         columns, rows_per_page = 4, 8
         labels = [product for product, _ in productos_procesados]

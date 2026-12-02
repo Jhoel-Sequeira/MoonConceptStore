@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import brandConfig from '../brandConfig';
 
 export default function LoginPage({ onLogin }) {

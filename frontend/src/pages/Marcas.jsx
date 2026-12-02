@@ -1126,14 +1126,14 @@ export default function MarcasPage() {
                               type="text"
                               value={formData.razon_social}
                               onChange={(e) => setFormData({ ...formData, razon_social: e.target.value })}
-                              placeholder="Descripcion breve de la marca"
+                              placeholder="Descripción breve de la marca"
                               className="w-full h-9 pl-9 pr-3 rounded-lg bg-slate-50 text-sm text-slate-800 border border-slate-200 focus:outline-none focus:border-indigo-600"
                             />
                           </div>
                         </div>
                         <div className="flex flex-col gap-1">
-                          <label className="text-xs font-semibold text-slate-700">Cedula</label>
-                          <input type="text" value={formData.cedula} onChange={(e) => setFormData({ ...formData, cedula: e.target.value })} placeholder="Numero de cedula" className="w-full h-9 px-3 rounded-lg bg-slate-50 text-sm text-slate-800 border border-slate-200 focus:outline-none focus:border-indigo-600" />
+                          <label className="text-xs font-semibold text-slate-700">Cédula</label>
+                          <input type="text" value={formData.cedula} onChange={(e) => setFormData({ ...formData, cedula: e.target.value })} placeholder="Número de cédula" className="w-full h-9 px-3 rounded-lg bg-slate-50 text-sm text-slate-800 border border-slate-200 focus:outline-none focus:border-indigo-600" />
                         </div>
                       </div>
 
