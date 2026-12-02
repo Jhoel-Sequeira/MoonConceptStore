@@ -41,6 +41,7 @@ export default function POSPage() {
   const [cart, setCart] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('Todo');
   const [searchTerm, setSearchTerm] = useState('');
+  const [catalogPage, setCatalogPage] = useState(1);
   const [searchSuggestionsOpen, setSearchSuggestionsOpen] = useState(false);
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(0);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -232,6 +233,13 @@ export default function POSPage() {
     return matchesCat && matchesSearch;
   });
   const productSuggestions = searchTerm.trim() ? filteredCatalog.slice(0, 7) : [];
+
+  // ponytail: paginación en el cliente sobre el catálogo ya cargado; si el inventario crece mucho, pasar a paginación en el servidor.
+  const CATALOG_PAGE_SIZE = 12;
+  const totalCatalogPages = Math.max(1, Math.ceil(filteredCatalog.length / CATALOG_PAGE_SIZE));
+  const currentCatalogPage = Math.min(catalogPage, totalCatalogPages);
+  const pagedCatalog = filteredCatalog.slice((currentCatalogPage - 1) * CATALOG_PAGE_SIZE, currentCatalogPage * CATALOG_PAGE_SIZE);
+  useEffect(() => { setCatalogPage(1); }, [searchTerm, selectedCategory]);
 
   // Agregar al carrito con validación de stock de BD
   const handleAddToCart = (product) => {
@@ -551,8 +559,9 @@ export default function POSPage() {
               No se encontraron productos disponibles con ese criterio.
             </div>
           ) : (
+            <>
             <div className="hidden grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid">
-              {filteredCatalog.map((p) => {
+              {pagedCatalog.map((p) => {
                 const stock = p.stock_actual ?? p.stock ?? 0;
                 const sinStock = stock <= 0;
 
@@ -612,6 +621,16 @@ export default function POSPage() {
                 );
               })}
             </div>
+            {totalCatalogPages > 1 && (
+              <nav aria-label="Paginación de productos" className="hidden items-center justify-between gap-2 rounded-xl bg-surface-container-lowest px-4 py-3 text-sm shadow-sm lg:flex">
+                <span className="text-on-surface-variant">Página {currentCatalogPage} de {totalCatalogPages} · {filteredCatalog.length} productos</span>
+                <div className="flex gap-2">
+                  <button type="button" disabled={currentCatalogPage <= 1} onClick={() => setCatalogPage(currentCatalogPage - 1)} className="rounded-lg border border-outline-variant px-3 py-1.5 font-semibold disabled:opacity-40">Anterior</button>
+                  <button type="button" disabled={currentCatalogPage >= totalCatalogPages} onClick={() => setCatalogPage(currentCatalogPage + 1)} className="rounded-lg border border-outline-variant px-3 py-1.5 font-semibold disabled:opacity-40">Siguiente</button>
+                </div>
+              </nav>
+            )}
+            </>
           )}
         </div>
 

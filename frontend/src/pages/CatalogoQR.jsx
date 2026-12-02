@@ -15,6 +15,7 @@ export default function CatalogoQRPage() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [selectedMarcaId, setSelectedMarcaId] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -89,6 +90,14 @@ export default function CatalogoQRPage() {
       .catch((err) => { if (active) notify(err.response?.data?.detail || 'No se pudieron cargar las marcas y estadísticas.', 'error'); });
     return () => { active = false; };
   }, []);
+
+  // ponytail: paginación en el cliente sobre la lista ya filtrada por el servidor; si el inventario crece mucho, paginar en el servidor.
+  const PAGE_SIZE = 12;
+  const totalPages = Math.max(1, Math.ceil(productos.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedProductos = productos.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => { setPage(1); }, [selectedMarcaId, selectedCategory, search]);
 
   useEffect(() => {
     const timer = window.setTimeout(fetchData, search.trim() ? 250 : 0);
@@ -526,7 +535,7 @@ export default function CatalogoQRPage() {
                     </td>
                   </tr>
                 ) : (
-                  productos.map((prod) => {
+                  pagedProductos.map((prod) => {
                     const isSelected = selectedIds.has(prod.id);
                     const isCurrentPreview = displayPreview?.id === prod.id;
 
@@ -633,9 +642,15 @@ export default function CatalogoQRPage() {
           {/* Footer Info */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-space-sm px-space-lg py-space-md bg-surface-container-low text-on-surface-variant font-body-sm text-body-sm">
             <div className="flex items-center gap-2">
-              <span>Mostrando {productos.length} referencias</span>
-
+              <span>Mostrando {productos.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0}–{Math.min(currentPage * PAGE_SIZE, productos.length)} de {productos.length} referencias</span>
             </div>
+            {totalPages > 1 && (
+              <nav aria-label="Paginación de inventario" className="flex items-center gap-2">
+                <span>Página {currentPage} de {totalPages}</span>
+                <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="rounded-lg border border-outline-variant px-3 py-1.5 font-semibold disabled:opacity-40">Anterior</button>
+                <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)} className="rounded-lg border border-outline-variant px-3 py-1.5 font-semibold disabled:opacity-40">Siguiente</button>
+              </nav>
+            )}
           </div>
         </div>
 
