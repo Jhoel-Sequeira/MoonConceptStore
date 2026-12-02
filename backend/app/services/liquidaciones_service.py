@@ -660,6 +660,57 @@ class LiquidacionesService:
         returns_ws.page_setup.fitToWidth = 1
         returns_ws.page_setup.fitToHeight = 0
         returns_ws.page_setup.orientation = "landscape"
+        withdrawals_ws = wb.create_sheet("Retiros")
+        withdrawals_ws.sheet_view.showGridLines = False
+        withdrawals_ws.freeze_panes = "A2"
+        # fecha_retiro is a local business date (Date column), so it filters on first/last directly.
+        withdrawals = db.execute(text("""
+            SELECT r.id, r.fecha_retiro, p.sku, p.nombre AS producto, d.cantidad, r.motivo, e.nombre AS estado
+            FROM retiros r
+            JOIN estados e ON e.id = r.estado_id
+            JOIN detalle_retiro d ON d.retiro_id = r.id
+            JOIN productos p ON p.id = d.producto_id
+            WHERE r.marca_id = :brand_id AND r.fecha_retiro BETWEEN :first AND :last
+            ORDER BY r.fecha_retiro, r.id, d.detalle_id
+        """), {"brand_id": brand_id, "first": first, "last": last}).mappings().all()
+        withdrawal_headers = ["FECHA", "RETIRO", "CÓDIGO", "DESCRIPCIÓN", "UNIDADES", "MOTIVO", "ESTADO"]
+        for column, (label, width) in enumerate(zip(withdrawal_headers, [14, 14, 18, 34, 12, 36, 16]), start=1):
+            cell = withdrawals_ws.cell(1, column, label)
+            cell.font = Font(name="Segoe UI", size=9, bold=True, color=ink)
+            cell.fill = PatternFill("solid", fgColor=gold_light)
+            cell.border = border
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            withdrawals_ws.column_dimensions[get_column_letter(column)].width = width
+        withdrawals_ws.row_dimensions[1].height = 34
+        for row_index, wd in enumerate(withdrawals, start=2):
+            values = [wd["fecha_retiro"], f"RET-{wd['id']:06d}", wd["sku"] or "—", wd["producto"], wd["cantidad"], wd["motivo"], wd["estado"]]
+            for column, value in enumerate(values, start=1):
+                cell = withdrawals_ws.cell(row_index, column, value)
+                cell.font = Font(name="Segoe UI", size=9, color=ink)
+                cell.fill = PatternFill("solid", fgColor=zebra if row_index % 2 == 0 else white)
+                cell.border = border
+                cell.alignment = Alignment(vertical="center", horizontal="right" if column == 5 else "left", wrap_text=column in (4, 6))
+                if column == 1:
+                    cell.number_format = "dd/mm/yyyy"
+        if withdrawals:
+            totals_row = len(withdrawals) + 2
+            withdrawals_ws.cell(totals_row, 4, "TOTAL UNIDADES")
+            withdrawals_ws.cell(totals_row, 5, sum(int(w["cantidad"]) for w in withdrawals))
+            for column in range(1, 8):
+                cell = withdrawals_ws.cell(totals_row, column)
+                cell.fill = PatternFill("solid", fgColor=gold)
+                cell.border = border
+                cell.font = Font(name="Segoe UI", size=9, bold=True, color=white)
+                cell.alignment = Alignment(horizontal="right" if column in (4, 5) else "left", vertical="center")
+            withdrawals_ws.auto_filter.ref = f"A1:G{len(withdrawals) + 1}"
+        else:
+            withdrawals_ws.merge_cells("A2:G2")
+            withdrawals_ws["A2"] = "Sin retiros en el período."
+            withdrawals_ws["A2"].font = Font(name="Segoe UI", size=9, italic=True, color=muted)
+        withdrawals_ws.sheet_properties.pageSetUpPr.fitToPage = True
+        withdrawals_ws.page_setup.fitToWidth = 1
+        withdrawals_ws.page_setup.fitToHeight = 0
+        withdrawals_ws.page_setup.orientation = "landscape"
         wb.properties.creator = "Moon Concept Store"
         output = BytesIO()
         wb.save(output)
