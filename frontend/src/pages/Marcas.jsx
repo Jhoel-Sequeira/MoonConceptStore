@@ -419,13 +419,6 @@ export default function MarcasPage() {
             <span>{isDownloadingRubricTemplates ? 'Generando...' : 'Plantillas de todos los rubros'}</span>
           </button>
           <button
-            onClick={handleDownloadCSV}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-all shadow-sm"
-          >
-            <span className="material-symbols-outlined text-[18px] text-slate-500">download</span>
-            <span>Descargar Reporte</span>
-          </button>
-          <button
             onClick={handleOpenCreate}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-all"
           >
