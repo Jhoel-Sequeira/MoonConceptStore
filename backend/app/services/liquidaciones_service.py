@@ -624,63 +624,6 @@ class LiquidacionesService:
         sales_ws.page_setup.fitToWidth = 1
         sales_ws.page_setup.fitToHeight = 0
         sales_ws.page_setup.orientation = "landscape"
-        returns_ws = wb.create_sheet("Devoluciones")
-        returns_ws.sheet_view.showGridLines = False
-        returns_ws.freeze_panes = "A2"
-        returns = db.execute(text("""
-            SELECT r.fecha_devolucion, r.venta_id, p.sku, p.nombre AS producto, d.cantidad,
-                   d.monto_devuelto, r.metodo_reembolso, r.estado_reembolso
-            FROM devoluciones_venta r
-            JOIN ventas v ON v.id = r.venta_id
-            JOIN estados e ON e.id = v.estado_id AND e.modulo = 'ventas' AND e.nombre = 'Facturada'
-            JOIN devoluciones_venta_detalles d ON d.devolucion_id = r.id
-            JOIN productos p ON p.id = d.producto_id
-            WHERE p.marca_id = :brand_id AND r.fecha_devolucion >= :start AND r.fecha_devolucion < :end
-            ORDER BY r.fecha_devolucion, r.id, d.producto_id
-        """), {"brand_id": brand_id, "start": start, "end": end}).mappings().all()
-        return_headers = ["FECHA", "FACTURA", "CÓDIGO", "DESCRIPCIÓN", "UNIDADES", "MONTO DEVUELTO", "MÉTODO REEMBOLSO", "ESTADO"]
-        for column, (label, width) in enumerate(zip(return_headers, [20, 12, 18, 34, 12, 18, 20, 16]), start=1):
-            cell = returns_ws.cell(1, column, label)
-            cell.font = Font(name="Segoe UI", size=9, bold=True, color=ink)
-            cell.fill = PatternFill("solid", fgColor=gold_light)
-            cell.border = border
-            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            returns_ws.column_dimensions[get_column_letter(column)].width = width
-        returns_ws.row_dimensions[1].height = 34
-        for row_index, ret in enumerate(returns, start=2):
-            return_date = ret["fecha_devolucion"].replace(tzinfo=timezone.utc).astimezone(MANAGUA).replace(tzinfo=None)
-            values = [return_date, ret["venta_id"], ret["sku"] or "—", ret["producto"], ret["cantidad"],
-                      float(_decimal(ret["monto_devuelto"])), ret["metodo_reembolso"], ret["estado_reembolso"]]
-            for column, value in enumerate(values, start=1):
-                cell = returns_ws.cell(row_index, column, value)
-                cell.font = Font(name="Segoe UI", size=9, color=ink)
-                cell.fill = PatternFill("solid", fgColor=zebra if row_index % 2 == 0 else white)
-                cell.border = border
-                cell.alignment = Alignment(vertical="center", horizontal="right" if column in (5, 6) else "left", wrap_text=column == 4)
-                if column == 1:
-                    cell.number_format = "dd/mm/yyyy hh:mm"
-                elif column == 6:
-                    cell.number_format = '"C$"#,##0.00'
-        if returns:
-            totals_row = len(returns) + 2
-            returns_ws.cell(totals_row, 4, "TOTALES")
-            returns_ws.cell(totals_row, 5, sum(int(r["cantidad"]) for r in returns))
-            returns_ws.cell(totals_row, 6, float(sum((_decimal(r["monto_devuelto"]) for r in returns), Decimal("0")))).number_format = '"C$"#,##0.00'
-            for column in range(1, 9):
-                cell = returns_ws.cell(totals_row, column)
-                cell.fill = PatternFill("solid", fgColor=gold)
-                cell.border = border
-                cell.font = Font(name="Segoe UI", size=9, bold=True, color=white)
-                cell.alignment = Alignment(horizontal="right" if column in (4, 5, 6) else "left", vertical="center")
-            returns_ws.auto_filter.ref = f"A1:H{len(returns) + 1}"
-        else:
-            returns_ws.merge_cells("A2:H2")
-            returns_ws["A2"] = "Sin devoluciones en el período."
-            returns_ws["A2"].font = Font(name="Segoe UI", size=9, italic=True, color=muted)
-        returns_ws.sheet_properties.pageSetUpPr.fitToPage = True
-        returns_ws.page_setup.fitToWidth = 1
-        returns_ws.page_setup.fitToHeight = 0
-        returns_ws.page_setup.orientation = "landscape"
         withdrawals_ws = wb.create_sheet("Retiros")
         withdrawals_ws.sheet_view.showGridLines = False
         withdrawals_ws.freeze_panes = "A2"
