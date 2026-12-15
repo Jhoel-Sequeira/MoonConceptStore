@@ -151,7 +151,7 @@ class MarcasService:
         for cuenta in db.query(Cuenta).filter(Cuenta.marca_id.in_([m.id for m in marcas])).all():
             cuentas_por_marca.setdefault(cuenta.marca_id, cuenta)
         sku_counts = dict(db.execute(text(
-            "SELECT marca_id, COUNT(*) FROM productos GROUP BY marca_id"
+            "SELECT marca_id, COUNT(*) FROM productos WHERE estado_id <> 7 GROUP BY marca_id"
         )).all())
         sales_by_brand = dict(db.execute(text("""
             SELECT p.marca_id, COALESCE(SUM(vd.subtotal), 0)
@@ -831,6 +831,8 @@ class MarcasService:
         }
         for item in rows:
             product = existing_products.get(item["sku"])
+            if product and product.estado_id == 7:
+                raise ValueError(f"El SKU {item['sku']} está archivado; restáuralo en Inventario antes de cargar stock")
             if product and product.marca_id != marca_id:
                 raise ValueError(
                     f"El SKU {item['sku']} pertenece a otra marca (fila {item['row_num']})."

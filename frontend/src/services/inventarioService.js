@@ -62,6 +62,8 @@ export const inventarioService = {
     return new URL(imagePath, `${apiOrigin}/`).toString();
   },
 
+  restore: async (id) => (await api.post(`/inventario/${id}/restaurar`)).data,
+
   delete: async (id) => {
     const response = await api.delete(`/inventario/${id}`);
     return response.data;

@@ -35,12 +35,13 @@ def get_productos(
     marca_id: Optional[int] = Query(None, description="Filtrar por ID de marca"),
     search: Optional[str] = Query(None, description="Búsqueda por SKU o nombre"),
     categoria: Optional[str] = Query(None, description="Filtrar por rubro"),
+    archivados: bool = Query(False, description="Listar solo productos archivados"),
     db: Session = Depends(get_db)
 ):
     """Listar productos de inventario con stock calculado y QR status"""
     if categoria and categoria not in PRODUCT_CATEGORIES:
         raise HTTPException(status_code=422, detail="Rubro no válido")
-    return InventarioService.get_all(db, marca_id=marca_id, search=search, categoria=categoria)
+    return InventarioService.get_all(db, marca_id=marca_id, search=search, categoria=categoria, archivados=archivados)
 
 @router.get("/stats", response_model=InventarioStats)
 def get_inventario_stats(db: Session = Depends(get_db)):
@@ -107,9 +108,16 @@ def update_producto(
             detail=f"Error al actualizar producto: {str(e)}"
         )
 
+@router.post("/{producto_id}/restaurar")
+def restaurar_producto(producto_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    """Restaurar un producto archivado"""
+    if not InventarioService.set_archived(db, producto_id, False):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Producto con ID {producto_id} no encontrado")
+    return {"message": "Producto restaurado"}
+
 @router.delete("/{producto_id}", status_code=status.HTTP_200_OK)
 def delete_producto(producto_id: int, db: Session = Depends(get_db)):
-    """Eliminar un producto de inventario"""
+    """Eliminar un producto; si tiene movimientos o documentos asociados se archiva para conservar su historial"""
     try:
         producto = db.query(Producto).filter(Producto.id == producto_id).first()
         image_urls = list(producto.imagenes or []) if producto else []
@@ -124,8 +132,10 @@ def delete_producto(producto_id: int, db: Session = Depends(get_db)):
         for image_url in image_urls:
             delete_image(image_url)
         return {"message": "Producto eliminado exitosamente"}
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError:
+        # Tiene historial: se archiva (las fotos se conservan).
+        InventarioService.set_archived(db, producto_id, True)
+        return {"message": "El producto tiene movimientos, por lo que se archivó en lugar de eliminarse", "archivado": True}
 
 @router.post("/{producto_id}/foto")
 def upload_product_photo(

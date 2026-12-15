@@ -49,6 +49,8 @@ export default function CatalogoQRPage() {
     stock_critico: 5,
   });
 
+  const [showArchived, setShowArchived] = useState(false);
+
   const fetchData = async () => {
     const requestId = ++productSearchRequest.current;
     try {
@@ -57,6 +59,7 @@ export default function CatalogoQRPage() {
         marca_id: selectedMarcaId || undefined,
         categoria: selectedCategory || undefined,
         search: search.trim() || undefined,
+        archivados: showArchived || undefined,
       });
 
       if (requestId !== productSearchRequest.current) return;
@@ -97,7 +100,7 @@ export default function CatalogoQRPage() {
   const currentPage = Math.min(page, totalPages);
   const pagedProductos = productos.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  useEffect(() => { setPage(1); }, [selectedMarcaId, selectedCategory, search]);
+  useEffect(() => { setPage(1); }, [selectedMarcaId, selectedCategory, search, showArchived]);
 
   useEffect(() => {
     const timer = window.setTimeout(fetchData, search.trim() ? 250 : 0);
@@ -105,7 +108,7 @@ export default function CatalogoQRPage() {
       window.clearTimeout(timer);
       productSearchRequest.current += 1;
     };
-  }, [selectedMarcaId, selectedCategory, search]);
+  }, [selectedMarcaId, selectedCategory, search, showArchived]);
 
   useEffect(() => {
     if (location.state?.globalSearch) {
@@ -188,14 +191,19 @@ export default function CatalogoQRPage() {
   };
 
   const handleDeleteProduct = async (productId) => {
-    if (await confirm("¿Seguro que deseas eliminar este producto y sus movimientos de Kardex?", { title: 'Eliminar producto', confirmLabel: 'Eliminar' })) {
+    const restoring = showArchived;
+    const question = restoring
+      ? "¿Restaurar este producto al inventario?"
+      : "¿Eliminar este producto? Si tiene movimientos o documentos asociados, se archivará para conservar su historial.";
+    if (await confirm(question, { title: restoring ? 'Restaurar producto' : 'Eliminar producto', confirmLabel: restoring ? 'Restaurar' : 'Eliminar' })) {
       try {
-        await inventarioService.delete(productId);
+        const result = await (restoring ? inventarioService.restore(productId) : inventarioService.delete(productId));
+        if (result?.archivado) notify(result.message, 'warning');
         if (detailProduct?.id === productId) setDetailProduct(null);
         if (previewProduct?.id === productId) setPreviewProduct(null);
         fetchData();
       } catch (err) {
-        notify("Error al eliminar producto: " + (err.response?.data?.detail || err.message), 'error');
+        notify((restoring ? "No se pudo restaurar el producto: " : "Error al eliminar producto: ") + (err.response?.data?.detail || err.message), 'error');
       }
     }
   };
@@ -491,11 +499,20 @@ export default function CatalogoQRPage() {
           <div className="flex items-center justify-between px-space-lg py-space-sm bg-surface-container-low">
             <div className="flex items-center gap-2">
               <span className="font-label-md text-label-md text-on-surface uppercase tracking-wider">
-                Inventario Activo
+                {showArchived ? 'Inventario Archivado' : 'Inventario Activo'}
               </span>
 
             </div>
             <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowArchived((value) => !value)}
+                className="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-1 font-label-sm text-label-sm"
+                type="button"
+                aria-pressed={showArchived}
+              >
+                <span className="material-symbols-outlined text-[16px]">{showArchived ? 'inventory_2' : 'archive'}</span>
+                <span>{showArchived ? 'Ver activos' : 'Ver archivados'}</span>
+              </button>
               <button
                 onClick={fetchData}
                 className="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-1 font-label-sm text-label-sm"
@@ -624,10 +641,10 @@ export default function CatalogoQRPage() {
                             <button
                               onClick={() => handleDeleteProduct(prod.id)}
                               className="p-1 rounded text-on-surface-variant hover:text-error hover:bg-surface-container transition-colors"
-                              title="Eliminar Producto"
+                              title={showArchived ? "Restaurar Producto" : "Eliminar Producto"}
                               type="button"
                             >
-                              <span className="material-symbols-outlined text-[18px]">delete</span>
+                              <span className="material-symbols-outlined text-[18px]">{showArchived ? 'unarchive' : 'delete'}</span>
                             </button>
                           </div>
                         </td>
@@ -905,8 +922,8 @@ export default function CatalogoQRPage() {
                   onClick={() => handleDeleteProduct(detailProduct.id)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low text-error font-label-sm text-xs font-semibold hover:bg-error hover:text-on-error transition-all"
                 >
-                  <span className="material-symbols-outlined text-[16px]">delete</span>
-                  <span>Eliminar</span>
+                  <span className="material-symbols-outlined text-[16px]">{showArchived ? 'unarchive' : 'delete'}</span>
+                  <span>{showArchived ? 'Restaurar' : 'Eliminar'}</span>
                 </button>
               </div>
               <button

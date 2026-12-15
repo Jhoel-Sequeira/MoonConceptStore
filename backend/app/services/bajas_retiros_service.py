@@ -122,6 +122,8 @@ class BajasRetirosService:
                 product = products_by_id.get(product_id)
                 if not product:
                     raise ValueError(f"El producto {product_id} no existe")
+                if product.estado_id == 7:
+                    raise ValueError(f"El producto {product.nombre} está archivado")
                 if product.marca_id != retiro_in.marca_id:
                     raise ValueError(f"El producto {product.nombre} no pertenece a {marca.nombre_marca}")
 

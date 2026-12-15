@@ -14,6 +14,8 @@ from app.models.marcas import Marca
 from app.schemas.inventario import ProductoCreate, ProductoUpdate, ProductoResponse, InventarioStats
 from app.core.categories import validate_category_details
 
+ESTADO_ARCHIVADO = 7  # estados(7): productos / Inactivo
+
 class InventarioService:
     @staticmethod
     def get_stock(db: Session, producto_id: int) -> int:
@@ -144,8 +146,11 @@ class InventarioService:
         marca_id: Optional[int] = None, 
         search: Optional[str] = None,
         categoria: Optional[str] = None,
+        archivados: bool = False,
     ) -> List[ProductoResponse]:
-        query = db.query(Producto)
+        query = db.query(Producto).filter(
+            Producto.estado_id == ESTADO_ARCHIVADO if archivados else Producto.estado_id != ESTADO_ARCHIVADO
+        )
         if marca_id:
             query = query.filter(Producto.marca_id == marca_id)
         if categoria:
@@ -172,7 +177,7 @@ class InventarioService:
 
     @staticmethod
     def get_stats(db: Session) -> InventarioStats:
-        productos = db.query(Producto).all()
+        productos = db.query(Producto).filter(Producto.estado_id != ESTADO_ARCHIVADO).all()
         stocks = InventarioService._get_stock_by_product(db, [p.id for p in productos])
         total_skus = len(productos)
         total_unidades = 0
@@ -298,6 +303,16 @@ class InventarioService:
             db.rollback()
             raise ValueError("No se pudo actualizar el producto. Verifica el SKU y la marca.") from exc
         return InventarioService.map_to_response(db, p)
+
+    @staticmethod
+    def set_archived(db: Session, producto_id: int, archived: bool) -> bool:
+        # Archivar conserva el historial; el POS ya rechaza productos con estado_id != 1.
+        p = db.query(Producto).filter(Producto.id == producto_id).first()
+        if not p:
+            return False
+        p.estado_id = ESTADO_ARCHIVADO if archived else 1
+        db.commit()
+        return True
 
     @staticmethod
     def delete(db: Session, producto_id: int) -> bool:
