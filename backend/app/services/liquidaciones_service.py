@@ -375,7 +375,11 @@ class LiquidacionesService:
                    p.detalles_rubro->>'color' AS color,
                    vd.cantidad, vd.precio_unitario, vd.descuento, vd.subtotal,
                    COALESCE(pagos.metodos_pago, '—') AS metodos_pago,
-                   (SELECT sum(vd_all.subtotal) FROM venta_detalles vd_all WHERE vd_all.venta_id = v.id) AS subtotal_venta
+                   (SELECT sum(vd_all.subtotal) FROM venta_detalles vd_all WHERE vd_all.venta_id = v.id) AS subtotal_venta,
+                   (SELECT COALESCE(sum(dd.cantidad), 0)
+                    FROM devoluciones_venta_detalles dd JOIN devoluciones_venta r ON r.id = dd.devolucion_id
+                    WHERE r.venta_id = v.id AND dd.producto_id = vd.producto_id
+                      AND r.fecha_devolucion >= :start AND r.fecha_devolucion < :end) AS devuelto_cant
             FROM ventas v
             JOIN estados e ON e.id = v.estado_id AND e.modulo = 'ventas' AND e.nombre = 'Facturada'
             JOIN venta_detalles vd ON vd.venta_id = v.id
@@ -579,6 +583,9 @@ class LiquidacionesService:
             fee_allocations.update({id(line): amount for line, amount in zip(
                 sale_lines, _allocate(brand_fee, [_decimal(line["subtotal"]) for line in sale_lines])
             )})
+        # ponytail: lines fully returned inside the period are omitted from the detail (fees were allocated above on the full sale);
+        # a return made in a later period than its sale is not matched.
+        sales = [line for line in sales if int(line["devuelto_cant"]) < int(line["cantidad"])]
         for row_index, sale_line in enumerate(sales, start=2):
             # ponytail: Excel stores the Managua wall time without timezone metadata.
             sale_date = sale_line["fecha_venta"].replace(tzinfo=timezone.utc).astimezone(MANAGUA).replace(tzinfo=None)
@@ -606,7 +613,7 @@ class LiquidacionesService:
             for column, amount in (
                 (4, sum(int(row["cantidad"]) for row in sales)),
                 (9, sum((_decimal(row["precio_unitario"]) * int(row["cantidad"]) for row in sales), Decimal("0"))),
-                (10, sum(fee_allocations.values(), Decimal("0"))),
+                (10, sum((fee_allocations[id(row)] for row in sales), Decimal("0"))),
                 (11, sum((_decimal(row["descuento"]) for row in sales), Decimal("0"))),
                 (12, sum((_decimal(row["subtotal"]) for row in sales), Decimal("0"))),
             ):
